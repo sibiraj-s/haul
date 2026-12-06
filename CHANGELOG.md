@@ -1,5 +1,11 @@
 # haul
 
+## 1.12.1
+
+### Patch Changes
+
+- a1a6e59: Failed downloads now show in the menu bar with the reason and a Retry button
+
 ## 1.12.0
 
 ### Minor Changes
