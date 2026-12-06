@@ -12,8 +12,6 @@ enum DownloadStatus: String, Codable {
         case .completed: "Completed"
         }
     }
-
-    var isUnfinished: Bool { self == .downloading || self == .paused || self == .queued }
 }
 
 enum FileKind: String, Codable, CaseIterable, Identifiable {

@@ -139,7 +139,11 @@ struct MenuBarPopover: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let unfinished = store.items.filter { $0.status.isUnfinished }
+        // Failed downloads stay listed with their reason and what gets them going again, so a
+        // failure isn't only a notification that's easy to miss. They come after the active ones,
+        // so old failures never push a running download out of view.
+        let active = store.items.filter { $0.status != .completed && $0.status != .failed }
+        let listed = active + store.items.filter { $0.status == .failed }
         let recent = store.items.filter { $0.status == .completed }.prefix(3)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
@@ -164,7 +168,7 @@ struct MenuBarPopover: View {
             .padding(.bottom, 8)
 
             VStack(spacing: 0) {
-                if unfinished.isEmpty {
+                if listed.isEmpty {
                     Text("No active downloads.")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.text3)
@@ -172,7 +176,7 @@ struct MenuBarPopover: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 14)
                 } else {
-                    ForEach(unfinished.prefix(4)) { ActiveItem(download: $0) }
+                    ForEach(listed.prefix(4)) { ActiveItem(download: $0) }
                 }
             }
             .padding(.horizontal, 6)
@@ -255,33 +259,68 @@ struct MenuBarPopover: View {
 
 private struct ActiveItem: View {
     @Environment(DownloadStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     let download: Download
     @State private var hovering = false
 
     var body: some View {
         let d = download
+        let failed = d.status == .failed
+        let action = Self.action(for: d)
         HStack(spacing: 10) {
             FileIcon(ext: "", kind: d.kind, width: 20, height: 25, band: 8, radius: 3)
             VStack(alignment: .leading, spacing: 3) {
                 Text(d.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                ThinProgressBar(value: d.progress, fill: d.status == .downloading ? Theme.accent : Theme.text3, height: 3)
-                Text(statusLine(d)).font(.system(size: 10.5)).foregroundStyle(Theme.text2).monospacedDigit().lineLimit(1)
+                ThinProgressBar(
+                    value: d.progress, fill: d.status == .downloading ? Theme.accent : failed ? Theme.red : Theme.text3, height: 3)
+                Text(statusLine(d, queuePosition: store.queuePosition(d.id)))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(failed ? Theme.red : Theme.text2)
+                    .monospacedDigit()
+                    .lineLimit(1)
             }
             Button {
-                store.toggle(d.id)
+                guard action.leavesPopover else { return store.advance(d.id) }
+                // Close the popover first, and wait until it's gone, or the alert or window comes
+                // up behind it.
+                dismiss()
+                DispatchQueue.main.async {
+                    // Restarting deletes the partial file, so it isn't one click away here: Haul
+                    // shows the download with its Restart Download button and the reason.
+                    d.issue == .fileChanged ? store.reveal(d.id) : store.advance(d.id)
+                }
             } label: {
-                Image(systemName: d.status == .downloading ? "pause.fill" : "play.fill")
+                Image(systemName: action.symbol)
                     .font(.system(size: 7.5, weight: .heavy))
                     .frame(width: 20, height: 20)
-                    .overlay(Circle().strokeBorder(Theme.text3, lineWidth: 1.2))
+                    .overlay(Circle().strokeBorder(failed ? Theme.red : Theme.text3, lineWidth: 1.2))
                     .contentShape(Circle())
             }
             .buttonStyle(.pressable)
+            .help(action.title)
+            .accessibilityLabel(action.title)
         }
+        // The full name or error, which the row cuts short.
+        .help(failed ? "\(d.name)\n\(statusLine(d))" : d.name)
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? Theme.hover : .clear))
         .onHover { hovering = $0 }
+    }
+
+    /// The row's button, which runs `DownloadStore.advance`: for a failed download, what it
+    /// needs to go again, as in the inspector. `leavesPopover` when that happens in an alert or
+    /// the main window.
+    private static func action(for d: Download) -> (symbol: String, title: String, leavesPopover: Bool) {
+        switch (d.status, d.issue) {
+        case (.downloading, _): ("pause.fill", "Pause", false)
+        case (.failed, .signIn): ("key.fill", "Sign In…", true)
+        case (.failed, .linkExpired): ("link", "Update Link…", true)
+        case (.failed, .fileChanged): ("arrow.counterclockwise", "Restart Download…", true)
+        case (.failed, nil): ("arrow.clockwise", "Retry", false)
+        case (.queued, _): ("play.fill", "Start Now", false)
+        case (.paused, _), (.completed, _): ("play.fill", "Resume", false)
+        }
     }
 }
 
