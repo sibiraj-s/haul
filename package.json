@@ -13,12 +13,12 @@
     "bump": "changeset version && npm install --package-lock-only --ignore-scripts"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
-    "@commitlint/cli": "^21.2.4",
+    "@changesets/cli": "^3.2.0",
+    "@commitlint/cli": "^21.3.0",
     "commitlint-config-non-conventional": "^1.0.1",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.0",
-    "oxfmt": "^0.75.0",
-    "web-ext": "10.8.0"
+    "lint-staged": "^17.7.1",
+    "oxfmt": "^0.84.0",
+    "web-ext": "10.10.0"
   }
 }
